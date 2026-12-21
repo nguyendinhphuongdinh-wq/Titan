@@ -1,0 +1,43 @@
+name: Build Titan Mod
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Giai nen source
+        run: |
+          mkdir -p work
+          unzip -q titan-mod-source.zip -d work
+          DIR=$(dirname "$(find work -name build.gradle | head -1)")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          ls -la "$DIR"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.2.0
+      - name: Cap nhat phien ban Fabric 1.21.11
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          MC=1.21.11
+          YARN=$(curl -s https://meta.fabricmc.net/v2/versions/yarn/$MC | jq -r '.[0].version')
+          LOADER=$(curl -s https://meta.fabricmc.net/v2/versions/loader | jq -r '[.[]|select(.stable)][0].version')
+          API=$(curl -s https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | grep -o "<version>[^<]*+$MC</version>" | tail -1 | sed 's/<[^>]*>//g')
+          echo "yarn=$YARN loader=$LOADER api=$API"
+          [ -n "$YARN" ] && sed -i "s/^yarn_mappings=.*/yarn_mappings=$YARN/" gradle.properties
+          [ -n "$LOADER" ] && sed -i "s/^loader_version=.*/loader_version=$LOADER/" gradle.properties
+          [ -n "$API" ] && sed -i "s/^fabric_version=.*/fabric_version=$API/" gradle.properties
+      - name: Build
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titan-mod-jar
+          path: |
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
